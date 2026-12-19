@@ -39,6 +39,8 @@ function Intro({ onStart }: { onStart(): void }) {
   const aboutRef = useRef<HTMLElement>(null);
   return (
     <div className="flow-intro">
+      {/* The fold: title, Start and the "Learn more" globe fill exactly one screen. */}
+      <div className="flow-fold">
       <div className="flow-hero">
         <h1>{campaign.title}</h1>
         <p>
@@ -46,6 +48,7 @@ function Intro({ onStart }: { onStart(): void }) {
           and shape the future of this issue.
         </p>
         <button className="btn btn-green flow-start" onClick={onStart}>Start</button>
+        <Link to="/" className="flow-home">Go Home</Link>
       </div>
       <button className="flow-arc" onClick={() => aboutRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
         <span>Learn more</span>
@@ -54,6 +57,7 @@ function Intro({ onStart }: { onStart(): void }) {
           <path d="M2 14l26 12 26-12" />
         </svg>
       </button>
+      </div>
       <section className="flow-about" ref={aboutRef}>
         <h2>What is this campaign about?</h2>
         {[campaign.about, ...campaign.aboutMore].map((p) => (
