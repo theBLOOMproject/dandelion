@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { C, campaign, posts, ticker, type Post } from '../data';
+import { C, campaign, hosts, posts, ticker, type Post } from '../data';
 import { useApp } from '../state';
 import { Avatar, Hero } from '../components/ui';
 import { Icon } from '../components/icons';
-import { authorOf, insights, type Insight } from '../content/insights';
-import { DirectionIcon, directionLabel, level } from '../components/InsightCard';
+import { insights, type Insight } from '../content/insights';
+import { DirectionIcon, directionLabel } from '../components/InsightCard';
 
 function Ticker() {
   const items = [...ticker, ...ticker];
@@ -63,112 +63,46 @@ type FeedItem = { kind: 'insight'; insight: Insight } | { kind: 'post'; post: Po
 /** Insights in report order, with host posts dropped in at uneven intervals. */
 function buildFeed(): FeedItem[] {
   const feed: FeedItem[] = insights.map((insight) => ({ kind: 'insight', insight }));
-  const slots = [2, 8, 15];
+  const slots = [1, 5, 10];
   posts.forEach((post, i) => feed.splice(Math.min(slots[i] ?? feed.length, feed.length), 0, { kind: 'post', post }));
   return feed;
 }
 
-/** Rough rendered height, just to balance the two columns (quotes are hidden until hover). */
-const estimate = (item: FeedItem) => (item.kind === 'post' ? 300 : 150 + item.insight.claim.length * 0.6);
+const participants = campaign.stats.find((s) => s.label === 'participants')?.value ?? 0;
 
-/**
- * Split into two columns, each item going to the shorter one. Fixed columns (rather
- * than CSS columns) mean a tile growing on hover only pushes down its own column.
- */
-function balance(feed: FeedItem[]) {
-  const cols: { item: FeedItem; index: number }[][] = [[], []];
-  const h = [0, 0];
-  feed.forEach((item, index) => {
-    const c = h[0] <= h[1] ? 0 : 1;
-    cols[c].push({ item, index });
-    h[c] += estimate(item);
-  });
-  return cols;
-}
-
-const PLACE_MS = 3000;
-
-/** Top-left place tag: cycles through the campaign's places. */
-function PlaceTag() {
-  const [i, setI] = useState(0);
-  const n = campaign.places.length;
-  useEffect(() => {
-    if (n < 2) return;
-    const t = window.setInterval(() => setI((x) => (x + 1) % n), PLACE_MS);
-    return () => window.clearInterval(t);
-  }, [n]);
+function HostedBy() {
+  const lead = hosts[0];
   return (
-    <span className="place-slot" aria-label={`Places: ${campaign.places.join(', ')}`}>
-      {/* A fresh pill per place, so it always hugs the name. */}
-      <span className="place-tag" key={i} aria-hidden>
-        <Icon name="pin" size={18} />
-        {campaign.places[i]}
-      </span>
-    </span>
-  );
-}
-
-function JoinLine() {
-  const people = campaign.stats.find((s) => s.label === 'participants')?.value ?? 0;
-  return (
-    <p className="hero-join">
-      Join <b>{people.toLocaleString()} people</b> in {campaign.location} to figure out this issue.
-    </p>
-  );
-}
-
-const QUOTE_MS = 5000;
-
-/** Cycles through the insight's statements every 5s. All quotes share one grid cell so the tile never changes height. */
-function RotatingQuote({ insight, offset }: { insight: Insight; offset: number }) {
-  const n = insight.statements.length;
-  const [i, setI] = useState(0);
-  useEffect(() => {
-    if (n < 2) return;
-    // Stagger tiles so the whole feed doesn't flip at once.
-    let interval: number | undefined;
-    const start = window.setTimeout(() => {
-      setI((x) => (x + 1) % n);
-      interval = window.setInterval(() => setI((x) => (x + 1) % n), QUOTE_MS);
-    }, QUOTE_MS + (offset % 5) * 700);
-    return () => {
-      window.clearTimeout(start);
-      window.clearInterval(interval);
-    };
-  }, [n, offset]);
-
-  return (
-    // Hidden until the tile is hovered or focused (always shown on touch screens).
-    <div className="feed-quotes-wrap">
-      <div className="feed-quotes">
-        {insight.statements.map((s, k) => (
-          <p key={s.id} className={`feed-quote ${k === i ? 'on' : ''}`} aria-hidden={k !== i}>
-            “{s.text}” <span className={`lvl-text ${level(s.votes.agreePct)}`}>({s.votes.agreePct}%)</span>
-          </p>
-        ))}
-      </div>
+    <div className="hosted-by">
+      <span className="hosted-label">Hosted by</span>
+      <Link to="#hosts" className="hosted-chip">
+        <span className="hosted-dot" />
+        {lead.name}
+        {hosts.length > 1 && <span className="hosted-more">+{hosts.length - 1}</span>}
+      </Link>
     </div>
   );
 }
 
-function InsightTile({ insight, index }: { insight: Insight; index: number }) {
+function JoinLine() {
+  return (
+    <p className="hero-join">
+      Join {participants.toLocaleString()} people in {campaign.location} to figure out this issue.
+    </p>
+  );
+}
+
+function InsightTile({ insight }: { insight: Insight }) {
   const n = insight.statements.length;
   return (
-    <Link to={`/canvas/${insight.question}#insight-${insight.id}`} viewTransition className={`feed-tile feed-tile-${insight.direction}`}>
-      <span className={`feed-type dir-text-${insight.direction}`}>
+    <Link to={`/canvas/${insight.question}#insight-${insight.id}`} viewTransition className={`strip-tile strip-${insight.direction}`}>
+      <span className="strip-kicker">
         <DirectionIcon direction={insight.direction} size={18} />
         {directionLabel[insight.direction]}
       </span>
       <h3>{insight.claim}</h3>
-      <RotatingQuote insight={insight} offset={index} />
-      <span className="feed-foot">
-        <span className="feed-count">
-          {n} statement{n === 1 ? '' : 's'}
-        </span>
-        <span className="avatar-row">
-          {insight.statements.map((s) => <Avatar key={s.id} color={authorOf(s).color} size={20} />)}
-        </span>
-        <span className="feed-more">Learn more →</span>
+      <span className="strip-foot">
+        {n} statement{n === 1 ? '' : 's'} <span className="strip-go">→</span>
       </span>
     </Link>
   );
@@ -176,64 +110,99 @@ function InsightTile({ insight, index }: { insight: Insight; index: number }) {
 
 function PostTile({ post }: { post: Post }) {
   return (
-    <a href="#" className={`feed-post tone-${post.tone}`} onClick={(e) => e.preventDefault()}>
-      <span className="feed-kicker">{post.kicker}</span>
+    <a href="#" className={`strip-tile strip-post tone-${post.tone}`} onClick={(e) => e.preventDefault()}>
+      <span className="strip-kicker">{post.kicker}</span>
       <h3>{post.title}</h3>
-      <p>{post.excerpt}</p>
-      <span className="feed-byline">
-        <Avatar color="#fff" size={18} className="on-dark" /> {post.author} · {post.date}
+      <span className="strip-foot">
+        {post.author} · {post.date}
       </span>
     </a>
   );
 }
 
-export function Home() {
+/** Learnings and host updates as one horizontal strip that runs off the card's right edge. */
+function FeedStrip() {
   const feed = buildFeed();
+  const ref = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: true, end: false });
+  const update = () => {
+    const el = ref.current;
+    if (!el) return;
+    setEdges({ start: el.scrollLeft < 8, end: el.scrollLeft + el.clientWidth > el.scrollWidth - 8 });
+  };
+  useEffect(() => {
+    update();
+  }, []);
+  const page = (dir: 1 | -1) => ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.8, behavior: 'smooth' });
+  return (
+    <section className="strip-wrap" aria-label="Learnings and updates">
+      <div className="strip" ref={ref} onScroll={update}>
+        {feed.map((item, i) =>
+          item.kind === 'insight' ? <InsightTile key={i} insight={item.insight} /> : <PostTile key={i} post={item.post} />,
+        )}
+      </div>
+      {!edges.start && (
+        <button className="strip-nav prev" onClick={() => page(-1)} aria-label="Scroll back">
+          <Icon name="arrow" size={20} />
+        </button>
+      )}
+      {!edges.end && (
+        <button className="strip-nav next" onClick={() => page(1)} aria-label="Scroll for more">
+          <Icon name="arrow" size={20} />
+        </button>
+      )}
+    </section>
+  );
+}
+
+export function Home() {
+  const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   return (
     <>
-      <Hero
-        eyebrow="Issue campaign"
-        title={campaign.title}
-        sub={<JoinLine />}
-        top={
-          <div className="header-top-split">
-            <PlaceTag />
-          </div>
-        }
-        big
-        photo
-        keepStatsMobile
-        action={<Link to="/share" viewTransition className="btn btn-lg btn-hero">Share your thoughts</Link>}
-      />
-      <Ticker />
-      <div className="page">
-        <section className="about-box">
-          <p>
-            {campaign.about}{' '}
-            <Link to="/about" viewTransition className="link-green">Read more</Link>
+      <div className="home-card">
+        <Hero
+          title={campaign.title}
+          sub={<JoinLine />}
+          top={<HostedBy />}
+          big
+          photo
+          action={<Link to="/share" className="btn btn-lg btn-orange">Share your thoughts</Link>}
+        />
+        <Ticker />
+        <div className="home-body">
+          <p className="home-lede">
+            {campaign.summary}{' '}
+            <button className="link-orange" onClick={() => scrollTo('about')}>Learn more →</button>
           </p>
-        </section>
 
-        <section className="feed-section">
-          <div className="feed-head">
-            <h2 className="h2">Learnings and updates</h2>
-          </div>
-          <div className="feed">
-            {balance(feed).map((col, c) => (
-              <div className="feed-col" key={c}>
-                {col.map(({ item, index }) => (
-                  // `order` restores the original sequence when the columns collapse into one on mobile.
-                  <div className="feed-cell" key={index} style={{ order: index }}>
-                    {item.kind === 'insight' ? (
-                      <InsightTile insight={item.insight} index={index} />
-                    ) : (
-                      <PostTile post={item.post} />
-                    )}
-                  </div>
-                ))}
-              </div>
+          <FeedStrip />
+
+          <section id="hosts" className="home-section">
+            <h2 className="home-h2">Your Hosts</h2>
+            <div className="host-chips">
+              {hosts.map((h) => (
+                <span key={h.name} className="host-chip">
+                  <span className="host-dot" /> {h.name}
+                </span>
+              ))}
+            </div>
+          </section>
+
+          <section id="about" className="home-section">
+            <h2 className="home-h2">What is this campaign about?</h2>
+            {[campaign.about, ...campaign.aboutMore].map((p) => (
+              <p className="home-prose" key={p}>{p}</p>
             ))}
-          </div>
+          </section>
+        </div>
+
+        <section className="home-cta">
+          <h2>Add your voice.</h2>
+          <p>
+            See how your thoughts compare with {participants.toLocaleString()} others in {campaign.location}, and shape
+            where this goes next.
+          </p>
+          <Link to="/share" className="btn btn-lg btn-orange">Share your thoughts</Link>
         </section>
       </div>
     </>

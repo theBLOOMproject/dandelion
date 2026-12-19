@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router';
+import { Link, NavLink, ScrollRestoration, useLocation, useOutlet } from 'react-router';
 import { campaign, hosts } from '../data';
 import { useApp, type ComposerKind } from '../state';
 import { Avatar, Toast } from './ui';
@@ -10,7 +10,6 @@ type NavItem = { to: string; label: string; icon: IconName; end?: boolean };
 
 const mainNav: NavItem[] = [
   { to: '/', label: 'Home', icon: 'home', end: true },
-  { to: '/about', label: 'About', icon: 'about' },
   { to: '/canvas', label: 'Community Q&A', icon: 'canvas' },
   { to: '/events', label: 'Events', icon: 'events' },
   { to: '/library', label: 'Library', icon: 'library' },
@@ -24,16 +23,21 @@ const editNav: NavItem[] = [
   { to: '/library', label: 'Library', icon: 'library' },
 ];
 
-function Sidebar({ edit, open, onClose }: { edit: boolean; open: boolean; onClose(): void }) {
+/**
+ * In the share flow (`rail`) the sidebar shrinks to an icon strip. It stays mounted and animates,
+ * and its links skip the page crossfade so the collapse/expand is what you see.
+ */
+function Sidebar({ edit, rail, open, onClose }: { edit: boolean; rail: boolean; open: boolean; onClose(): void }) {
   const nav = edit ? editNav : mainNav;
   return (
     <>
       <div className={`scrim ${open ? 'show' : ''}`} onClick={onClose} />
       <aside className={`sidebar ${open ? 'open' : ''}`}>
+        <div className="side-inner">
         <div className="side-label">{campaign.title}</div>
         <nav className="side-nav">
           {nav.map((n) => (
-            <NavLink key={n.to} to={n.to} end={n.end} viewTransition className={edit && n.to.includes('#') ? 'no-active' : ''}>
+            <NavLink key={n.to} to={n.to} end={n.end} viewTransition={!rail} title={n.label} className={edit && n.to.includes('#') ? 'no-active' : ''}>
               <Icon name={n.icon} />
               <span>{n.label}</span>
             </NavLink>
@@ -45,14 +49,19 @@ function Sidebar({ edit, open, onClose }: { edit: boolean; open: boolean; onClos
         </div>
         <div className="side-nav side-hosts">
           {hosts.map((h) => (
-            <Link key={h.name} to="/about" viewTransition>
-              <Avatar color={h.color} size={26} />
+            <Link key={h.name} to="/#hosts">
+              <span className="host-dot" />
               <span>{h.name}</span>
             </Link>
           ))}
         </div>
         <div className="side-divider" />
-        <div className="side-label">{edit ? 'Places & People' : 'Places'}</div>
+        <div className="side-label">{edit ? 'Places & People' : 'Taking place in…'}</div>
+        <div className="place-chips">
+          {campaign.places.map((p) => (
+            <span key={p} className="place-chip">{p}</span>
+          ))}
+        </div>
         <div className="map" aria-label="Map placeholder">
           <svg viewBox="0 0 320 190" preserveAspectRatio="none">
             <path d="M-10 140 C 60 120, 110 160, 180 120 S 290 60, 340 80" />
@@ -60,6 +69,7 @@ function Sidebar({ edit, open, onClose }: { edit: boolean; open: boolean; onClos
             <path d="M200 -10 C 190 50, 230 120, 260 200" />
           </svg>
           <span className="map-pin" />
+        </div>
         </div>
       </aside>
     </>
@@ -105,14 +115,13 @@ function YouMenu() {
 /** Subpages show their own name and a back button instead of the campaign title. */
 function subpageFor(pathname: string): { name: string; back: string } | null {
   if (pathname.startsWith('/edit')) return { name: 'Edit Campaign', back: '/' };
-  if (pathname === '/share') return { name: 'Share your thoughts', back: '/canvas' };
   if (pathname === '/events/new') return { name: 'New Event', back: '/events' };
   if (/^\/events\/./.test(pathname)) return { name: 'Event', back: '/events' };
   if (/^\/canvas\/./.test(pathname)) return { name: 'Question', back: '/canvas' };
   return null;
 }
 
-function TopBar({ onMenu }: { onMenu(): void }) {
+function TopBar({ onMenu, immersive }: { onMenu(): void; immersive: boolean }) {
   const { pathname } = useLocation();
   const { following, toggleFollowing } = useApp();
   const [scrolled, setScrolled] = useState(false);
@@ -141,16 +150,18 @@ function TopBar({ onMenu }: { onMenu(): void }) {
             {hosting && <span className="tb-url">bloomproject.us/{campaign.slug}</span>}
           </>
         ) : (
-          <Link to="/" viewTransition className="tb-title">{campaign.title}</Link>
+          <>
+            <Link to="/" viewTransition={!immersive} className="tb-title">
+              <span className="tb-mark" aria-hidden />
+              {campaign.title}
+            </Link>
+            <button className={`follow-pill ${following ? 'on' : ''}`} onClick={toggleFollowing} aria-pressed={following}>
+              {following ? 'Following' : 'Follow'}
+            </button>
+          </>
         )}
       </div>
-      {hosting ? (
-        <Link to="/" viewTransition className="btn btn-sm btn-pink">Hosting</Link>
-      ) : (
-        <button className={`btn btn-sm ${following ? 'btn-green' : 'btn-outline-green'}`} onClick={toggleFollowing}>
-          {following ? 'Following' : 'Follow'}
-        </button>
-      )}
+      {hosting && <Link to="/" viewTransition className="btn btn-sm btn-pink">Hosting</Link>}
       <YouMenu />
     </header>
   );
@@ -211,20 +222,70 @@ function Composer() {
   );
 }
 
+function SiteFooter() {
+  return (
+    <footer className="site-footer">
+      <span className="site-footer-mark" aria-hidden />
+      <span>
+        Powered by <b>Bloom</b>
+      </span>
+    </footer>
+  );
+}
+
+/** Matches --morph in styles.css. */
+const MORPH_MS = 500;
+
 export function Shell() {
   const { pathname } = useLocation();
   const edit = pathname.startsWith('/edit');
+  // The share flow takes over the page: navy backdrop, sidebar collapses to an icon rail.
+  const immersive = pathname === '/share';
   const [drawer, setDrawer] = useState(false);
   useEffect(() => setDrawer(false), [pathname]);
 
+  // The share flow is its own panel that slides up over the page (and back down on the way out)
+  // while the sidebar collapses; its contents fade in once it has landed.
+  const outlet = useOutlet();
+  const [settled, setSettled] = useState(immersive); // which side has finished arriving
+  const lastSite = useRef(immersive ? null : outlet);
+  const lastFlow = useRef(immersive ? outlet : null);
+  const morphing = immersive !== settled;
+  if (immersive) lastFlow.current = outlet;
+  else lastSite.current = outlet;
+  useEffect(() => {
+    if (!morphing) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const t = window.setTimeout(() => setSettled(immersive), reduce ? 0 : MORPH_MS);
+    return () => window.clearTimeout(t);
+  }, [morphing, immersive]);
+
+  const showSite = !immersive || morphing;
+  const showPanel = immersive || morphing;
+  const motion = morphing ? (immersive ? 'rising' : 'falling') : '';
+
   return (
-    <div className="app">
-      <Sidebar edit={edit} open={drawer} onClose={() => setDrawer(false)} />
+    <div className={`app ${immersive ? 'immersive' : ''} ${pathname === '/' ? 'is-home' : ''}`}>
+      {/* Navy backdrop for the share flow; fades in under everything else. */}
+      <div className="backdrop" aria-hidden />
+      <Sidebar edit={edit} rail={immersive} open={drawer} onClose={() => setDrawer(false)} />
       <div className="main">
-        <TopBar onMenu={() => setDrawer(true)} />
-        <main className="stage">
-          <Outlet />
-        </main>
+        <TopBar onMenu={() => setDrawer(true)} immersive={immersive} />
+        <div className="stage-wrap">
+          {showPanel && (
+            <div className={`flow-panel ${motion}`} role={settled ? 'main' : undefined}>
+              {/* Rising: empty until it lands. Falling: keeps the flow it is taking away. */}
+              {immersive ? !morphing && <div className="flow-panel-content">{outlet}</div>
+                : <div className="flow-panel-content">{lastFlow.current}</div>}
+            </div>
+          )}
+          {showSite && (
+            <main className="stage">
+              <div className="stage-content">{immersive ? lastSite.current : outlet}</div>
+            </main>
+          )}
+        </div>
+        {showSite && <SiteFooter />}
       </div>
       <Composer />
       <AuthModal />

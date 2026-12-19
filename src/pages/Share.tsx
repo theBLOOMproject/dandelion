@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router';
-import { C, identityQuestions, isLight, questions } from '../data';
+import { campaign, identityQuestions, questions } from '../data';
 import { useApp, type Vote } from '../state';
-import { Avatar, Sheet } from '../components/ui';
-import { VOTES, VoteIcon } from './Question';
 import { Icon } from '../components/icons';
 
-const REQUIRED_VOTES = 5;
+/** Statements to vote on in one pass through the flow. */
+const VOTE_COUNT = 7;
+const OPEN_COUNT = 3;
+
+const participants = campaign.stats.find((s) => s.label === 'participants')?.value ?? 0;
 
 /** Neighbors' statements to react to: interleave answers across questions so topics vary. */
 function buildStatements() {
@@ -22,13 +24,43 @@ function buildStatements() {
   return out;
 }
 
-type Phase = { kind: 'about' } | { kind: 'open'; index: number } | { kind: 'vote' } | { kind: 'done' };
+type Phase = { kind: 'intro' } | { kind: 'open'; index: number } | { kind: 'vote' } | { kind: 'about' } | { kind: 'done' };
 
 function Check() {
   return (
     <svg viewBox="0 0 12 12" aria-hidden>
       <path d="M2.5 6.2l2.3 2.3 4.7-5" />
     </svg>
+  );
+}
+
+/** Landing card: what this is, a Start button, and the campaign description below the fold. */
+function Intro({ onStart }: { onStart(): void }) {
+  const aboutRef = useRef<HTMLElement>(null);
+  return (
+    <div className="flow-intro">
+      <div className="flow-hero">
+        <h1>{campaign.title}</h1>
+        <p>
+          See how your thoughts compare with that of <b>{participants.toLocaleString()} others</b> in {campaign.location},
+          and shape the future of this issue.
+        </p>
+        <button className="btn btn-green flow-start" onClick={onStart}>Start</button>
+      </div>
+      <button className="flow-arc" onClick={() => aboutRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+        <span>Learn more</span>
+        <svg viewBox="0 0 56 28" aria-hidden>
+          <path d="M2 4l26 12L54 4" />
+          <path d="M2 14l26 12 26-12" />
+        </svg>
+      </button>
+      <section className="flow-about" ref={aboutRef}>
+        <h2>What is this campaign about?</h2>
+        {[campaign.about, ...campaign.aboutMore].map((p) => (
+          <p key={p}>{p}</p>
+        ))}
+      </section>
+    </div>
   );
 }
 
@@ -52,27 +84,28 @@ function AboutYou({ onNext }: { onNext(): void }) {
   };
 
   return (
-    <section className="share-step">
-      <div className="share-eyebrow">About you</div>
-      <h1 className="share-q">Tell us a little about yourself.</h1>
-      <p className="share-note">Share only what you’re comfortable with. It helps hosts see whose voices are being heard.</p>
-      <div className="demo-list">
+    <section className="flow-step">
+      <h1 className="flow-q">Tell us a bit more about you.</h1>
+      <p className="flow-note">
+        This information helps make sure this conversation represents everyone in the region. Nothing you share can be
+        seen by the public or the hosts.
+      </p>
+      <div className="demo-grid">
         {qs.map((x) => {
           const a = demographics[x.id];
           return (
-            <button key={x.id} className={`demo-row ${a ? 'on' : ''}`} onClick={() => setOpen(x.id)}>
-              <Icon name={x.icon ?? 'person'} size={24} />
+            <button key={x.id} className={`demo-card ${a ? 'on' : ''}`} onClick={() => setOpen(x.id)}>
+              <span className="demo-icon"><Icon name={x.icon ?? 'person'} size={22} /></span>
               <span className="demo-text">
-                <b>{x.title}</b>
-                <small>{a ?? 'Tap to answer'}</small>
+                <b>{a ?? x.title}</b>
+                <small>{a ? 'Click to change' : 'Not declared'}</small>
               </span>
-              {a && <span className="demo-check"><Check /></span>}
             </button>
           );
         })}
       </div>
-      <div className="share-actions">
-        <button className="btn btn-share" onClick={onNext}>Continue</button>
+      <div className="flow-actions">
+        <button className="btn btn-green" onClick={onNext}>Finish</button>
       </div>
 
       {q &&
@@ -105,50 +138,62 @@ function AboutYou({ onNext }: { onNext(): void }) {
   );
 }
 
+const VOTE_BUTTONS: { id: Vote; label: string }[] = [
+  { id: 'agree', label: 'Agree' },
+  { id: 'disagree', label: 'Disagree' },
+  { id: 'unsure', label: 'Unsure' },
+];
+
 /**
- * Full-screen "Share your thoughts" flow in the theme color:
- * three open questions (each skippable), then react to statements (at least 5).
+ * "Share your thoughts": a landing card with a Start button, then (after joining with
+ * email + zip) short responses, votes on neighbors' statements, and optional demographics.
  */
 export function Share() {
-  const { heroColor, completeTask, showToast, identityOn, requireAuth } = useApp();
+  const { completeTask, showToast, identityOn, requireAuth } = useApp();
   const hasAbout = identityOn.length > 0;
   const nav = useNavigate();
   const statements = useMemo(buildStatements, []);
-  const [phase, setPhase] = useState<Phase>(hasAbout ? { kind: 'about' } : { kind: 'open', index: 0 });
-  const [answers, setAnswers] = useState<string[]>(['', '', '']);
+  const [phase, setPhase] = useState<Phase>({ kind: 'intro' });
+  const [answers, setAnswers] = useState<string[]>(Array(OPEN_COUNT).fill(''));
   const [votes, setVotes] = useState<Vote[]>([]);
+  // Statements skipped by reporting them; they don't count as votes.
+  const [skipped, setSkipped] = useState(0);
 
   const close = () => {
     if ((window.history.state?.idx ?? 0) > 0) nav(-1);
-    else nav('/canvas', { viewTransition: true });
+    else nav('/');
   };
 
   useEffect(() => {
-    // Escape closes the flow, unless an option overlay is open (it handles its own Escape).
+    // Escape leaves the flow, unless an overlay is open (it handles its own Escape).
     const h = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('.demo-modal, .auth-modal') && close();
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   });
 
-  const fg = isLight(heroColor) ? C.navy : '#fff';
-  const openQs = questions.slice(0, 3);
-  const answered = answers.filter((a) => a.trim()).length;
-  const canFinish = votes.length >= REQUIRED_VOTES;
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [phase.kind]);
 
-  // Progress: about-you (if any) + 3 open steps + the required votes.
-  const pre = hasAbout ? 1 : 0;
-  const totalSteps = pre + openQs.length + REQUIRED_VOTES;
-  const doneSteps =
-    phase.kind === 'about'
-      ? 0
-      : phase.kind === 'open'
-        ? pre + phase.index
-        : phase.kind === 'vote'
-          ? pre + openQs.length + Math.min(votes.length, REQUIRED_VOTES)
-          : totalSteps;
+  const openQs = questions.slice(0, OPEN_COUNT);
+  const voteTotal = Math.min(VOTE_COUNT, statements.length);
+  const current = statements[Math.min(votes.length + skipped, statements.length - 1)];
 
-  // Clamped: if every statement is used up and the sign-in is dismissed, stay on the last one.
-  const current = statements[Math.min(votes.length, statements.length - 1)];
+  const start = () =>
+    requireAuth({
+      fields: ['email', 'zip'],
+      title: 'Join the conversation.',
+      sub: 'Your email is never shared publicly, and you can delete any data you enter here at any time.',
+      cta: 'Join the Conversation',
+      onDone: () => setPhase({ kind: 'open', index: 0 }),
+    });
+
+  const finish = () => {
+    completeTask('share');
+    setPhase({ kind: 'done' });
+  };
+
+  const afterVotes = () => (hasAbout ? setPhase({ kind: 'about' }) : finish());
 
   const nextOpen = () => {
     if (phase.kind !== 'open') return;
@@ -159,103 +204,133 @@ export function Share() {
   const vote = (v: Vote) => {
     const next = [...votes, v];
     setVotes(next);
-    if (next.length >= statements.length) finish();
+    if (next.length >= voteTotal || next.length + skipped >= statements.length) afterVotes();
   };
 
-  // Ask for email + zip before the responses count.
-  const finish = () =>
-    requireAuth({
-      fields: ['email', 'zip'],
-      title: 'Save your responses',
-      sub: 'Add your email and zip code so your thoughts count toward what Central Oregon is saying.',
-      cta: 'Finish',
-      onDone: () => {
-        completeTask('share');
-        setPhase({ kind: 'done' });
-      },
-    });
-
-  const done = () => {
-    showToast('Thanks — your thoughts were shared with neighbors.');
-    nav('/canvas', { viewTransition: true });
+  const report = () => {
+    showToast('Thanks — the hosts will review this statement.');
+    if (votes.length + skipped + 1 >= statements.length) afterVotes();
+    else setSkipped((n) => n + 1);
   };
+
+  // Progress across short responses, votes, and about-you.
+  const totalSteps = openQs.length + voteTotal + (hasAbout ? 1 : 0);
+  const doneSteps =
+    phase.kind === 'open'
+      ? phase.index
+      : phase.kind === 'vote'
+        ? openQs.length + votes.length
+        : phase.kind === 'about'
+          ? openQs.length + voteTotal
+          : totalSteps;
+
+  const label =
+    phase.kind === 'open'
+      ? `Short response (${phase.index + 1} of ${openQs.length})`
+      : phase.kind === 'vote'
+        ? `Vote (${voteTotal - votes.length} left)`
+        : phase.kind === 'about'
+          ? 'About you'
+          : 'Thank you';
+
+  const answered = answers.filter((a) => a.trim()).length;
 
   return (
-    <Sheet color={heroColor}>
-      <div className="share" style={{ ['--share-fg' as string]: fg, ['--share-bg' as string]: heroColor }}>
-      <div className="share-progress" aria-label={`Step ${doneSteps + 1} of ${totalSteps}`}>
-        {Array.from({ length: totalSteps }, (_, i) => (
-          <span key={i} className={i < doneSteps ? 'on' : ''} />
-        ))}
-      </div>
+    <div className="flow-card">
+      {phase.kind === 'intro' ? (
+        <Intro onStart={start} />
+      ) : (
+        <div className="flow">
+          <div
+            className="flow-progress"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={totalSteps}
+            aria-valuenow={doneSteps}
+            style={{ ['--p' as string]: Math.max(0.04, doneSteps / totalSteps) }}
+          />
+          <div className="flow-head">
+            <span className="flow-label">{label}</span>
+            <button className="flow-exit" onClick={close}>Exit</button>
+          </div>
 
-      <div className="share-body">
-        {phase.kind === 'about' && <AboutYou onNext={() => setPhase({ kind: 'open', index: 0 })} />}
+          <div className="flow-body">
+            {phase.kind === 'open' && (
+              <section className="flow-step" key={`open-${phase.index}`}>
+                <h1 className="flow-q">{openQs[phase.index].text}</h1>
+                <form
+                  className="flow-input"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    nextOpen();
+                  }}
+                >
+                  <textarea
+                    autoFocus
+                    rows={3}
+                    placeholder="Share an opinion, statement, or other perspective."
+                    value={answers[phase.index]}
+                    onChange={(e) => setAnswers((a) => a.map((x, i) => (i === phase.index ? e.target.value : x)))}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && answers[phase.index].trim()) nextOpen();
+                    }}
+                  />
+                  <div className="flow-input-foot">
+                    <button type="button" className="flow-skip" onClick={nextOpen}>Skip</button>
+                    <button type="submit" className="btn btn-green" disabled={!answers[phase.index].trim()}>Submit</button>
+                  </div>
+                </form>
+              </section>
+            )}
 
-        {phase.kind === 'open' && (
-          <section className="share-step" key={`open-${phase.index}`}>
-            <div className="share-eyebrow">Question {phase.index + 1} of {openQs.length}</div>
-            <h1 className="share-q">{openQs[phase.index].text}</h1>
-            <textarea
-              className="share-input"
-              autoFocus
-              rows={4}
-              placeholder="Type your answer…"
-              value={answers[phase.index]}
-              onChange={(e) => setAnswers((a) => a.map((x, i) => (i === phase.index ? e.target.value : x)))}
-            />
-            <div className="share-actions">
-              <button className="btn btn-share-ghost" onClick={nextOpen}>Skip</button>
-              <button className="btn btn-share" onClick={nextOpen} disabled={!answers[phase.index].trim()}>
-                Next
-              </button>
-            </div>
-          </section>
-        )}
+            {phase.kind === 'vote' && (
+              <section className="flow-step flow-vote" key={`vote-${votes.length + skipped}`}>
+                <div className={`flow-statement ${current.text.length > 150 ? 'long' : current.text.length > 90 ? 'mid' : ''}`}>
+                  <h1>“{current.text}”</h1>
+                  <div className="flow-author">
+                    – <span className="flow-author-dot" style={{ background: current.color }} /> {current.author}
+                  </div>
+                </div>
+                <div className="vote-box">
+                  <div className="vote-box-head">
+                    <span className="vote-box-label">
+                      <span className="vote-box-dot" /> Your response
+                    </span>
+                    <button className="vote-report" onClick={report}>Report statement</button>
+                  </div>
+                  <div className="vote-box-btns">
+                    {VOTE_BUTTONS.map((v) => (
+                      <button key={v.id} className={`vbtn vbtn-${v.id}`} onClick={() => vote(v.id)}>
+                        <span className="vbtn-dot" /> {v.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </section>
+            )}
 
-        {phase.kind === 'vote' && (
-          <section className="share-step" key={`vote-${votes.length}`}>
-            <div className="share-eyebrow">
-              {canFinish
-                ? `You’ve reacted to ${votes.length}. Keep going, or finish whenever.`
-                : `React to your neighbors · ${votes.length} of ${REQUIRED_VOTES}`}
-            </div>
-            <div className="share-context">On “{current.question}”</div>
-            <h1 className="share-statement">“{current.text}”</h1>
-            <div className="share-author">
-              <Avatar color={current.color} size={22} /> {current.author}
-            </div>
-            <div className="share-actions">
-              {VOTES.map((v) => (
-                <button key={v.id} className="btn btn-share-ghost share-vote" onClick={() => vote(v.id)}>
-                  <VoteIcon id={v.id} /> {v.label}
-                </button>
-              ))}
-            </div>
-            <div className="share-finish">
-              <button className="btn btn-share" onClick={finish} disabled={!canFinish}>
-                {canFinish ? 'Finish' : `${REQUIRED_VOTES - votes.length} more to finish`}
-              </button>
-            </div>
-          </section>
-        )}
+            {phase.kind === 'about' && <AboutYou onNext={finish} />}
 
-        {phase.kind === 'done' && (
-          <section className="share-step">
-            <div className="share-eyebrow">All done</div>
-            <h1 className="share-q">Thanks for weighing in.</h1>
-            <p className="share-summary">
-              {answered > 0 ? `You answered ${answered} question${answered === 1 ? '' : 's'} and` : 'You'} reacted to{' '}
-              {votes.length} of your neighbors’ statements. Your responses help everyone see where Central Oregon stands.
-            </p>
-            <div className="share-actions">
-              <button className="btn btn-share" onClick={done}>See the Community Q&amp;A</button>
-              <Link to="/" viewTransition className="btn btn-share-ghost">Back home</Link>
-            </div>
-          </section>
-        )}
-      </div>
-      </div>
-    </Sheet>
+            {phase.kind === 'done' && (
+              <section className="flow-step flow-done">
+                <h1 className="flow-q">Thank you!</h1>
+                <p className="flow-note">
+                  {answered > 0 ? `You answered ${answered} question${answered === 1 ? '' : 's'} and` : 'You'} voted on{' '}
+                  {votes.length} of your neighbors’ statements.
+                </p>
+                <div className="flow-actions center">
+                  <Link to="/canvas" className="btn btn-navy">See the Community Q&amp;A</Link>
+                  <Link to="/" className="btn btn-ghost">Back home</Link>
+                </div>
+              </section>
+            )}
+          </div>
+
+          <button className="flow-help" onClick={() => showToast('Need a hand? Reply to your confirmation email and a host will help.')}>
+            Need Help?
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
