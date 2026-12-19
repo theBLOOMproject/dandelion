@@ -23,8 +23,18 @@ export const campaign = {
   slug: 'central-oregon-ai',
   /** Places the campaign covers; the home hero rotates through them. */
   places: ['Deschutes County', 'Jefferson County', 'Crook County'],
+  /** Zip code prefixes that count as "in the area" for the share flow (Deschutes, Jefferson, Crook: 977xx). */
+  zipPrefixes: ['977'],
+  /** One or two sentences under the home hero. */
+  summary:
+    'AI is showing up in our schools, our jobs, and our power bills, and new data centers are being proposed across the region. Before leaders decide how to respond, we want to hear from the people who live here.',
   about:
     'AI is already showing up in our schools, our jobs, and our power bills, and new data centers are being proposed across the region. Before state and local leaders decide how to respond, we want to hear from people who live here. Tap in to help Central Oregon figure out where it stands.',
+  /** Further paragraphs for "What is this campaign about?". */
+  aboutMore: [
+    'The statements here come from an open poll and listening sessions held around the region. Neighbors added their own statements and voted on each other’s, and the votes sort people into opinion groups so we can see both where we differ and where we already agree.',
+    'This campaign is a space to learn, share what you think, and hear from neighbors — so that when leaders decide, they know where Central Oregon actually stands.',
+  ],
   stats: [
     // Polis exports don't include a participant count; the most-voted statement is a floor for it.
     { value: Math.max(...statements.map((s) => s.total.votes)), label: 'participants' },
