@@ -1368,7 +1368,7 @@ a.tcard:hover, button.tcard:hover { filter: brightness(0.94); }
 .main { transition: margin var(--morph); }
 /* Fixed-width inner column so nothing reflows while the sidebar narrows; it just gets clipped. */
 @media (min-width: 861px) {
-  .sidebar { overflow-x: hidden; border-right: 1px solid transparent; transition: width var(--morph), border-color var(--morph); }
+  .sidebar { overflow-x: hidden; border-right: 1px solid transparent; }
   .side-inner { width: calc(var(--sidebar-w) - 103px); }
 }
 @media (min-width: 861px) and (max-width: 1280px) { :root { --side-pad-l: 36px; } .side-inner { width: calc(var(--sidebar-w) - 68px); } }
@@ -1386,16 +1386,45 @@ a.tcard:hover, button.tcard:hover { filter: brightness(0.94); }
 .immersive .you-btn { color: #fff; }
 .immersive .menu { color: var(--navy); }
 
+/* Collapse toggle: sits in the sidebar's top padding, level with the top bar, and lines its icon
+   up with the nav icons so it stays put when the sidebar narrows. Desktop only. */
+.side-toggle { display: none; }
 @media (min-width: 861px) {
-  /* Icons don't move: the rail is just narrowed to center them where they already sit
+  .side-toggle {
+    position: absolute;
+    top: calc(var(--topbar-h) / 2 - 22px);
+    left: calc(var(--side-pad-l) - 10px);
+    display: flex;
+    align-items: center;
+    height: 44px;
+    padding: 0 14px;
+    border-radius: 12px;
+    color: inherit;
+    opacity: 0.6;
+    transition: opacity 0.15s, background-color 0.15s, color var(--morph);
+  }
+  .side-toggle:hover { opacity: 1; background: #f4f5f8; }
+  .side-toggle .icon { width: 22px; height: 22px; margin: 0 -1px; }
+
+  /* Collapsed: icons don't move, the rail is just narrowed to center them where they already sit
      (left pad - 10px link offset + 14px link pad + 11px half-icon, mirrored). */
-  .immersive .sidebar { width: calc(2 * (var(--side-pad-l) + 15px)); border-right-color: rgba(255, 255, 255, 0.18); height: min(100vh, 900px); }
-  .immersive .side-inner > :not(nav) { opacity: 0; visibility: hidden; }
-  .immersive .side-nav a { max-width: 50px; color: #fff; }
-  .immersive .side-nav a > span { opacity: 0; }
-  .immersive .side-nav a:hover, .immersive .side-nav a.active:not(.no-active) { background: rgba(255, 255, 255, 0.12); }
-  .immersive .main { margin: 0 40px; }
+  .collapsed .sidebar { width: calc(2 * (var(--side-pad-l) + 15px)); }
+  .collapsed .side-inner > :not(nav) { opacity: 0; visibility: hidden; }
+  .collapsed .side-nav a { max-width: 50px; }
+  .collapsed .side-nav a > span { opacity: 0; }
+  .collapsed .main { margin: 0 40px; }
   .stage, .flow-panel, .topbar { max-width: var(--site-col); }
+
+  /* Share flow: the sidebar (full or collapsed) goes white-on-navy. */
+  .sidebar { transition: width var(--morph), border-color var(--morph), color var(--morph); }
+  .immersive .sidebar { color: #fff; }
+  .immersive.collapsed .sidebar { border-right-color: rgba(255, 255, 255, 0.18); }
+  .immersive .host-dot { background: #9fb0ff; }
+  .immersive .side-nav a { color: #fff; }
+  .immersive .side-nav a:hover, .immersive .side-nav a.active:not(.no-active), .immersive .side-toggle:hover { background: rgba(255, 255, 255, 0.12); }
+  .immersive .side-divider { background: rgba(255, 255, 255, 0.18); }
+  .immersive .place-chip { background: rgba(255, 255, 255, 0.14); color: #fff; }
+  .immersive .place-chip::before { background: #7ee0bd; }
 }
 @media (max-width: 860px) {
   .stage { border: 0; border-radius: 0; }

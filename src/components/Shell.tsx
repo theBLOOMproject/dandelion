@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, NavLink, ScrollRestoration, useLocation, useOutlet } from 'react-router';
 import { campaign, hosts } from '../data';
 import { useApp, type ComposerKind } from '../state';
@@ -24,20 +24,26 @@ const editNav: NavItem[] = [
 ];
 
 /**
- * In the share flow (`rail`) the sidebar shrinks to an icon strip. It stays mounted and animates,
- * and its links skip the page crossfade so the collapse/expand is what you see.
+ * On desktop the sidebar can be collapsed to an icon strip (any page; remembered). Its links skip
+ * the page crossfade while in the share flow, where the panel's own slide is what you see.
  */
-function Sidebar({ edit, rail, open, onClose }: { edit: boolean; rail: boolean; open: boolean; onClose(): void }) {
+function Sidebar({ edit, immersive, collapsed, onToggle, open, onClose }: {
+  edit: boolean; immersive: boolean; collapsed: boolean; onToggle(): void; open: boolean; onClose(): void;
+}) {
   const nav = edit ? editNav : mainNav;
   return (
     <>
       <div className={`scrim ${open ? 'show' : ''}`} onClick={onClose} />
       <aside className={`sidebar ${open ? 'open' : ''}`}>
+        <button className="side-toggle" onClick={onToggle} aria-pressed={collapsed}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+          <Icon name="sidebar" />
+        </button>
         <div className="side-inner">
         <div className="side-label">{campaign.title}</div>
         <nav className="side-nav">
           {nav.map((n) => (
-            <NavLink key={n.to} to={n.to} end={n.end} viewTransition={!rail} title={n.label} className={edit && n.to.includes('#') ? 'no-active' : ''}>
+            <NavLink key={n.to} to={n.to} end={n.end} viewTransition={!immersive} title={n.label} className={edit && n.to.includes('#') ? 'no-active' : ''}>
               <Icon name={n.icon} />
               <span>{n.label}</span>
             </NavLink>
@@ -239,13 +245,16 @@ const MORPH_MS = 500;
 export function Shell() {
   const { pathname } = useLocation();
   const edit = pathname.startsWith('/edit');
-  // The share flow takes over the page: navy backdrop, sidebar collapses to an icon rail.
+  // The share flow takes over the page: navy backdrop, and its own panel over the site card.
   const immersive = pathname === '/share';
   const [drawer, setDrawer] = useState(false);
+  // Desktop sidebar collapsed to an icon strip; the user's choice, kept across visits.
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar-collapsed') === '1');
+  useEffect(() => localStorage.setItem('sidebar-collapsed', collapsed ? '1' : '0'), [collapsed]);
   useEffect(() => setDrawer(false), [pathname]);
 
-  // The share flow is its own panel that slides up over the page (and back down on the way out)
-  // while the sidebar collapses; its contents fade in once it has landed.
+  // The share flow is its own panel that slides up over the site card (and back down on the way
+  // out); its contents fade in once it has landed.
   const outlet = useOutlet();
   const [settled, setSettled] = useState(immersive); // which side has finished arriving
   const lastSite = useRef(immersive ? null : outlet);
@@ -260,15 +269,30 @@ export function Shell() {
     return () => window.clearTimeout(t);
   }, [morphing, immersive]);
 
+  // Entering the flow, the page stays where it was scrolled: the panel rises over it from there
+  // (undoing the router's scroll-to-top, which runs just before this). Once the panel has landed
+  // and the page under it is gone, the panel becomes the page, at the top.
+  const lastY = useRef(0);
+  useEffect(() => {
+    const h = () => { lastY.current = window.scrollY; };
+    window.addEventListener('scroll', h, { passive: true });
+    return () => window.removeEventListener('scroll', h);
+  }, []);
+  useLayoutEffect(() => {
+    if (immersive && morphing) window.scrollTo(0, lastY.current);
+    if (immersive && settled) window.scrollTo(0, 0);
+  }, [immersive, settled]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const showSite = !immersive || morphing;
   const showPanel = immersive || morphing;
   const motion = morphing ? (immersive ? 'rising' : 'falling') : '';
 
   return (
-    <div className={`app ${immersive ? 'immersive' : ''} ${pathname === '/' ? 'is-home' : ''}`}>
+    <div className={`app ${immersive ? 'immersive' : ''} ${collapsed ? 'collapsed' : ''} ${pathname === '/' ? 'is-home' : ''}`}>
       {/* Navy backdrop for the share flow; fades in under everything else. */}
       <div className="backdrop" aria-hidden />
-      <Sidebar edit={edit} rail={immersive} open={drawer} onClose={() => setDrawer(false)} />
+      <Sidebar edit={edit} immersive={immersive} collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)}
+        open={drawer} onClose={() => setDrawer(false)} />
       <div className="main">
         <TopBar onMenu={() => setDrawer(true)} immersive={immersive} />
         <div className="stage-wrap">
