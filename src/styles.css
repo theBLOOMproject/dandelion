@@ -1483,6 +1483,7 @@ a.tcard:hover, button.tcard:hover { filter: brightness(0.94); }
   /* The question page has no colored hero to carry the corners, so its card keeps its outline. */
   .stage:has(> .stage-content > .qp) { border: 1px solid var(--line); border-radius: var(--r-hero); }
 }
+@media (prefers-reduced-motion: reduce) { .report-sun, .report-moon { animation: none; } }
 @media (prefers-reduced-motion: reduce) { :root { --morph: 0.01ms linear; } .flow-panel-content { animation-name: stage-fade; } }
 @keyframes stage-fade { from { opacity: 0; } }
 
@@ -1523,9 +1524,19 @@ a.tcard:hover, button.tcard:hover { filter: brightness(0.94); }
 .flow-about p { font-size: 19px; line-height: 2.1; margin-bottom: 14px; }
 
 /* Steps */
-.flow { position: relative; display: flex; flex-direction: column; min-height: calc(100vh - var(--topbar-h)); padding: 36px 40px 28px; }
+.flow { position: relative; display: flex; flex-direction: column; min-height: calc(100vh - var(--topbar-h)); padding: 0 40px 28px; }
 .flow-progress { position: absolute; left: 0; top: 0; height: 8px; width: calc(var(--p) * 100%); background: var(--navy); border-radius: 0 999px 999px 0; transition: width 0.45s var(--ease-out); }
-.flow-head { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
+.flow-progress { z-index: 1; }
+/* Lightly shaded row across the top of the panel: step tabs (or the step name) and Done. */
+.flow-head { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin: 0 -40px; padding: 26px 40px 22px; background: #f8f8fc; }
+.flow-tabs { display: flex; align-items: center; gap: 8px 36px; flex-wrap: wrap; }
+.flow-tab { display: inline-flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: #c2c4dc; transition: color 0.15s; }
+.flow-tab:hover { color: #8d91bd; }
+.flow-tab.on { color: var(--navy); }
+.flow-tab svg { width: 20px; height: 20px; fill: currentColor; }
+.flow-tab svg .tab-check { fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.flow-done-btn { display: inline-flex; align-items: center; height: 40px; padding: 0 22px; border-radius: 999px; background: rgba(0, 167, 121, 0.12); font-size: 17px; font-weight: 500; color: var(--green-dark); transition: background-color 0.15s; }
+.flow-done-btn:hover { background: rgba(0, 167, 121, 0.2); }
 .flow-label { font-size: 18px; font-weight: 500; text-transform: uppercase; }
 .flow-exit { display: inline-flex; align-items: center; height: 40px; padding: 0 20px; border-radius: 999px; background: rgba(226, 79, 79, 0.1); font-size: 17px; font-weight: 500; color: var(--red); transition: background-color 0.15s; }
 .flow-exit:hover { background: rgba(226, 79, 79, 0.18); }
@@ -1544,8 +1555,12 @@ a.tcard:hover, button.tcard:hover { filter: brightness(0.94); }
 .flow-skip { font-size: 16px; font-weight: 500; color: var(--muted); }
 .flow-skip:hover { color: var(--navy); }
 
-.flow-vote { padding: 0; }
-.flow-statement { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 20px 40px 40px; }
+/* Statement, then the vote box just under it, centered as a pair. If the statement is long enough
+   to push the box off screen, the box sticks just above "Need Help?". */
+.flow { --help-clear: 72px; }
+.flow-vote { padding: 0; justify-content: center; }
+.flow-statement { display: flex; flex-direction: column; padding: 20px 40px 0; }
+.flow-vote .vote-box { position: sticky; bottom: var(--help-clear); margin-top: 48px; background: #fff; }
 .flow-statement h1 { font-size: 44px; line-height: 1.12; }
 .flow-statement.mid h1 { font-size: 37px; }
 .flow-statement.long h1 { font-size: 31px; }
@@ -1557,11 +1572,18 @@ a.tcard:hover, button.tcard:hover { filter: brightness(0.94); }
 .vote-box-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--green); }
 .vote-report { font-size: 15px; font-weight: 500; color: var(--orange); }
 .vote-report:hover { text-decoration: underline; text-underline-offset: 3px; }
-.vote-box-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-.vbtn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 52px; border-radius: 999px; font-size: 19px; font-weight: 500; transition: filter 0.15s, background-color 0.15s, transform 0.1s; }
+.vote-box-btns { display: flex; gap: 14px; }
+.vote-report:disabled { opacity: 0; pointer-events: none; }
+.vbtn { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 52px; border-radius: 999px; font-size: 19px; font-weight: 500; white-space: nowrap; transition: flex-grow 0.7s var(--ease-out), filter 0.15s, background-color 0.3s, color 0.3s, box-shadow 0.3s, transform 0.1s; }
+/* After voting, each container grows to its share of everyone's votes; the min-width keeps "● 100%" fitting. */
+.vote-box.revealed .vbtn { min-width: 108px; cursor: default; transform: none; filter: none; }
+.vote-box.revealed .vbtn-agree.other { background: #e2f5ee; color: var(--green-dark); }
+.vote-box.revealed .vbtn-disagree.other { background: #fcebea; color: var(--red); }
+.vote-box.revealed .vbtn-unsure.other { box-shadow: inset 0 0 0 2px #d9dbea; background: #fff; }
+.vote-box.revealed .vbtn-unsure.picked { background: var(--navy); color: #fff; box-shadow: none; }
 .vbtn:hover { filter: brightness(1.06); }
 .vbtn:active { transform: scale(0.98); }
-.vbtn-dot { width: 16px; height: 16px; border-radius: 50%; background: currentColor; }
+.vbtn-icon { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .vbtn-agree { background: var(--green); color: #fff; }
 .vbtn-disagree { background: var(--red); color: #fff; }
 .vbtn-unsure { color: var(--navy); box-shadow: inset 0 0 0 2px var(--navy); }
@@ -1581,6 +1603,57 @@ a.tcard:hover, button.tcard:hover { filter: brightness(0.94); }
 .flow-actions .btn { height: 52px; padding: 0 28px; font-size: 19px; }
 
 .flow-done { justify-content: center; align-items: center; text-align: center; }
+
+/* ---------- personal report ---------- */
+.report { padding-bottom: 40px; }
+.report-hero { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.report-art { position: relative; width: 300px; height: 230px; border-radius: 150px 150px 0 0; background: radial-gradient(circle at 50% 45%, #e3f6fd 0%, #f2fbfe 55%, rgba(255, 255, 255, 0) 72%); }
+.report-sun { position: absolute; left: 50%; top: 72px; width: 108px; height: 108px; margin-left: -54px; border-radius: 50%; background: var(--navy); animation: report-pop 0.6s var(--ease-out) both; }
+.report-moon { position: absolute; border-radius: 50%; background: #a3a8d1; animation: report-pop 0.6s var(--ease-out) both; }
+.report-moon.m0 { left: 52px; top: 26px; width: 18px; height: 18px; animation-delay: 0.1s; }
+.report-moon.m1 { left: 140px; top: 38px; width: 16px; height: 16px; animation-delay: 0.15s; }
+.report-moon.m2 { left: 238px; top: 44px; width: 30px; height: 30px; animation-delay: 0.2s; }
+.report-moon.m3 { left: 280px; top: 112px; width: 16px; height: 16px; animation-delay: 0.25s; }
+.report-moon.m4 { left: 4px; top: 140px; width: 30px; height: 30px; animation-delay: 0.3s; }
+.report-moon.m5 { left: 246px; top: 186px; width: 28px; height: 28px; animation-delay: 0.35s; }
+@keyframes report-pop { from { opacity: 0; transform: scale(0.6); } }
+.report-hero h1 { margin-top: 8px; font-size: 56px; line-height: 1.05; letter-spacing: -0.01em; }
+.report-hero > p { margin-top: 12px; font-size: 24px; color: #9a9ec0; }
+.report-ctas { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 32px; }
+.report-ctas .btn { height: 52px; padding: 0 28px; font-size: 19px; }
+
+.report-block { margin-top: 72px; }
+.report-block h2, .report-all h2 { font-size: 27px; line-height: 1.2; }
+.report-block h2 em { font-style: normal; color: var(--green); }
+.report-block > p { margin-top: 8px; font-size: 17px; line-height: 1.5; color: #9a9ec0; max-width: 720px; }
+.report-strip { margin: 28px -40px 0 0; }
+.report-strip .strip { padding-right: 40px; }
+.rcard { flex: none; width: 360px; scroll-snap-align: start; display: flex; flex-direction: column; border: 1px solid #d5d6e2; border-radius: 14px; overflow: hidden; }
+.rcard p { flex: 1; padding: 24px 24px 28px; font-size: 18px; font-weight: 500; line-height: 1.4; }
+.rcard-band { padding: 14px 16px; text-align: center; font-size: 17px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; }
+.rcard-band.lvl-high { background: var(--green); color: #fff; }
+.rcard-band.lvl-mid { background: #fee3c7; color: #6b3d00; }
+.rcard-band.lvl-low { background: var(--red); color: #fff; }
+
+.report-all { margin-top: 88px; text-align: center; }
+.report-tabs { display: flex; justify-content: center; gap: 40px; margin-top: 24px; }
+.report-tabs button { display: inline-flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #c2c4dc; transition: color 0.15s; }
+.report-tabs button span { font-size: 14px; letter-spacing: 0; opacity: 0.8; }
+.report-tabs button:hover { color: #8d91bd; }
+.report-tabs button.on { color: var(--navy); }
+.report-list { list-style: none; margin: 28px 0 0; padding: 0; text-align: left; }
+.report-list li { display: grid; grid-template-columns: 1fr 64px 64px; align-items: center; gap: 12px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+.report-list li p { font-size: 18px; line-height: 1.45; }
+.report-list .report-legend { padding: 0 0 8px; font-size: 12px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); text-align: center; }
+.report-responses li { grid-template-columns: 1fr; gap: 6px; }
+.report-responses small { font-size: 14px; color: var(--muted); }
+.rdot { justify-self: center; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: #fff; }
+.rdot-icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.rdot-agree { background: var(--green); }
+.rdot-disagree { background: var(--red); }
+.rdot-unsure { background: var(--navy); }
+.rdot-none { box-shadow: inset 0 0 0 2px #d9dbea; }
+.report-empty { margin-top: 28px; font-size: 17px; color: var(--muted); }
 .flow-done .flow-note { max-width: 560px; }
 
 .flow-help { align-self: center; font-size: 18px; font-weight: 500; color: #7276ad; }
@@ -1600,28 +1673,68 @@ a.tcard:hover, button.tcard:hover { filter: brightness(0.94); }
   .flow-about { padding: 48px 20px 56px; }
   .flow-about h2 { font-size: 26px; margin-bottom: 20px; }
   .flow-about p { font-size: 17px; line-height: 1.8; }
-  .flow { padding: 30px 20px 24px; min-height: calc(100svh - var(--topbar-h)); }
+  .flow { padding: 0 20px 24px; min-height: calc(100svh - var(--topbar-h)); }
   .flow-progress { height: 6px; }
-  .flow-label, .flow-exit { font-size: 14px; }
+  .flow-label, .flow-exit, .flow-done-btn { font-size: 14px; }
+  .flow-head { margin: 0 -20px; padding: 20px 20px 16px; gap: 12px; }
+  .flow-tabs { gap: 6px 20px; }
+  .flow-tab { font-size: 14px; gap: 7px; }
+  .flow-tab svg { width: 16px; height: 16px; }
+  .flow-done-btn { height: 32px; padding: 0 14px; }
+  .vote-box.revealed .vbtn { min-width: 76px; }
+  .report-art { transform: scale(0.8); margin: -20px 0 -26px; }
+  .report-hero h1 { font-size: 38px; }
+  .report-hero > p { font-size: 17px; }
+  .report-ctas { width: 100%; flex-direction: column; }
+  .report-ctas .btn { height: 48px; font-size: 16px; }
+  .report-block { margin-top: 52px; }
+  .report-block h2, .report-all h2 { font-size: 21px; }
+  .report-block > p { font-size: 15px; }
+  .report-strip { margin-right: -20px; }
+  .report-strip .strip { padding-right: 20px; }
+  .rcard { width: 270px; }
+  .rcard p { font-size: 16px; padding: 18px 18px 22px; }
+  .rcard-band { font-size: 14px; padding: 11px; }
+  .report-all { margin-top: 60px; }
+  .report-tabs { gap: 24px; }
+  .report-tabs button { font-size: 14px; }
+  .report-list li { grid-template-columns: 1fr 40px 40px; gap: 8px; padding: 16px 0; }
+  .report-list li p { font-size: 15px; }
+  .report-list .report-legend { font-size: 10px; }
+  .rdot { width: 26px; height: 26px; }
+  .rdot-icon { width: 15px; height: 15px; }
   .flow-exit { height: 32px; padding: 0 14px; }
   .flow-body { padding: 28px 0 24px; }
   .flow-step { padding: 0; }
-  .flow-q, .flow-statement h1 { font-size: 26px; }
-  .flow-statement.mid h1 { font-size: 23px; }
-  .flow-statement.long h1 { font-size: 20px; }
+  .flow-q { font-size: 26px; }
+  .flow-statement h1 { font-size: 30px; }
+  .flow-statement.mid h1 { font-size: 26px; }
+  .flow-statement.long h1 { font-size: 23px; }
   .flow-note { font-size: 16px; }
   .flow-input { margin-top: 28px; padding: 18px 16px 14px 20px; border-radius: 18px; }
   .flow-input textarea { font-size: 17px; }
   .flow-input-foot .btn { height: 46px; font-size: 16px; padding: 0 22px; }
-  .flow-statement { padding: 12px 0 32px; }
+
+  .flow-statement { padding: 12px 0 0; }
+  /* Phones: the vote box is a panel docked to the bottom, flush with the sides and running off the
+     bottom edge like the main cards. Statement centers in the space above; "Need Help?" steps aside. */
+  .flow:has(.flow-vote) { padding-bottom: 0; }
+  .flow:has(.flow-vote) .flow-body { padding-bottom: 0; }
+  .flow:has(.flow-vote) .flow-help { display: none; }
+  .flow-statement { flex: 1; justify-content: center; padding-bottom: 28px; }
+  .flow-vote .vote-box {
+    bottom: 0; margin: auto -20px 0; padding: 18px 16px calc(22px + env(safe-area-inset-bottom));
+    border: 1px solid var(--line); border-bottom: 0; border-radius: var(--r-hero) var(--r-hero) 0 0;
+    box-shadow: 0 -10px 30px -18px rgba(13, 20, 82, 0.25);
+  }
   .flow-author { font-size: 14px; margin-top: 18px; }
-  .vote-box { padding: 16px 12px; border-radius: 22px; }
+
   .vote-box-head { padding: 0 6px 14px 10px; }
   .vote-box-label, .vote-report { font-size: 13px; }
   .vote-box-dot { width: 12px; height: 12px; }
   .vote-box-btns { gap: 8px; }
   .vbtn { height: 46px; font-size: 15px; gap: 6px; }
-  .vbtn-dot { width: 10px; height: 10px; }
+  .vbtn-icon { width: 16px; height: 16px; }
   .demo-grid { grid-template-columns: 1fr; gap: 10px; margin-top: 28px; }
   .demo-card { min-height: 72px; padding: 14px 16px; gap: 14px; }
   .demo-card .demo-text b { font-size: 19px; }

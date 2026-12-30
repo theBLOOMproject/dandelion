@@ -51,7 +51,7 @@ export const hosts: Person[] = [
   { name: 'Organization 3', color: C.green },
 ];
 
-export type Answer = { id: number; author: string; color: string; text: string; votes: number; agreePct: number; groups: GroupPct[] };
+export type Answer = { id: number; author: string; color: string; text: string; votes: number; agreePct: number; disagreePct: number; passPct: number; groups: GroupPct[] };
 export type GroupPct = { id: string; label: string; pct: number };
 export type SummaryItem = { pct: number; color: string; text: string; groups: GroupPct[] };
 export type Question = {
@@ -81,9 +81,11 @@ function groupPcts(s: Statement): GroupPct[] {
   return polisGroups.map((g) => ({ ...g, pct: agreePct(s.groups[g.id]) }));
 }
 
+const pctOf = (n: number, total: number) => (total ? Math.round((n / total) * 100) : 0);
+
 function toAnswer(s: Statement): Answer {
   const p = participant(s.authorId);
-  return { id: s.id, author: p.name, color: p.color, text: s.text, votes: s.total.votes, agreePct: agreePct(s.total), groups: groupPcts(s) };
+  return { id: s.id, author: p.name, color: p.color, text: s.text, votes: s.total.votes, agreePct: agreePct(s.total), disagreePct: pctOf(s.total.disagrees, s.total.votes), passPct: pctOf(s.total.passes, s.total.votes), groups: groupPcts(s) };
 }
 
 function toSummary(s: Statement): SummaryItem {

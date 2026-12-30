@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { C, isLight } from '../data';
-import { useApp } from '../state';
+import { useApp, type Vote } from '../state';
 import { Icon } from './icons';
 
 /** User avatar placeholder: colored circle with a simple person glyph. */
@@ -173,3 +173,18 @@ export function ScrollStrip({ label, className = '', children }: { label: string
     </section>
   );
 }
+
+/** Check, cross, question mark: each vote reads by shape as well as color. */
+export function VoteGlyph({ vote, className = 'vbtn-icon' }: { vote: Vote; className?: string }) {
+  const d = {
+    agree: 'M4.5 10.4l3.6 3.6 7.4-8',
+    disagree: 'M5.5 5.5l9 9M14.5 5.5l-9 9',
+    unsure: 'M7.2 7.4a2.9 2.9 0 1 1 4.1 2.6c-.8.4-1.3 1-1.3 1.9v.5M10 15.2v.1',
+  }[vote];
+  return (
+    <svg className={className} viewBox="0 0 20 20" aria-hidden>
+      <path d={d} />
+    </svg>
+  );
+}
+
