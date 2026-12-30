@@ -1,8 +1,5 @@
-import { useEffect, useState } from 'react';
-import { authorOf, insightGroups, type Direction, type Insight, type InsightStatement } from '../content/insights';
+import type { Direction } from '../content/insights';
 import { Avatar } from './ui';
-
-const ROTATE_MS = 7000;
 
 export const directionLabel: Record<Direction, string> = {
   agree: 'Common ground',
@@ -25,112 +22,30 @@ export function DirectionIcon({ direction, size = 20 }: { direction: Direction; 
   );
 }
 
-/** Bar color tracks the agree level: green > 66%, red < 33%, yellow between. */
+/** Agree level: green > 66%, red < 33%, yellow between. */
 export const level = (pct: number) => (pct > 66 ? 'high' : pct < 33 ? 'low' : 'mid');
 
-function GroupBars({ s }: { s: InsightStatement }) {
+export type CardGroup = { label: string; pct: number; title?: string };
+
+/** One statement as its own card: the quote, who wrote it, and each opinion group's agree %. */
+export function StatementCard({ text, author, color, votes, groups }: {
+  text: string; author: string; color: string; votes: number; groups: CardGroup[];
+}) {
   return (
-    <div className="gbars" role="list" aria-label="Agreement by opinion group">
-      {insightGroups.map((g) => {
-        const t = s.votes.groups[g];
-        if (!t) return null;
-        return (
-          <div
-            className="gbar"
-            role="listitem"
-            key={g}
-            title={`Group ${g}: ${t.agree} agree, ${t.disagree} disagree, ${t.pass} pass (${t.total} votes)`}
-          >
-            <span className="gbar-label">Group {g}</span>
-            <span className="gbar-track">
-              <span className={`gbar-fill ${level(t.agreePct)}`} style={{ width: `${t.agreePct}%` }} />
-            </span>
-            <span className="gbar-pct">{t.agreePct}%</span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-/** One supporting statement at a time; advances every 7s, pauses while hovered or focused. */
-function StatementCarousel({ statements }: { statements: InsightStatement[] }) {
-  const [i, setI] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const many = statements.length > 1;
-
-  useEffect(() => {
-    if (!many || paused) return;
-    const t = window.setTimeout(() => setI((n) => (n + 1) % statements.length), ROTATE_MS);
-    return () => window.clearTimeout(t);
-  }, [i, many, paused, statements.length]);
-
-  const s = statements[i];
-  const who = authorOf(s);
-  return (
-    <div
-      className="insight-carousel"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
-    >
-      <div className="insight-slide" key={s.id} aria-live="polite">
-        <Avatar color={who.color} size={22} />
-        <div>
-          <p className="insight-quote">“{s.text}”</p>
-          <div className="insight-meta">
-            {who.name} · <b>{s.votes.agreePct}% agree</b> of {s.votes.total} votes
-          </div>
-          <GroupBars s={s} />
-        </div>
+    <article className="scard">
+      <p className="scard-text">“{text}”</p>
+      <div className="scard-by">
+        <Avatar color={color} size={18} />
+        <span>{author} · {votes} votes</span>
       </div>
-      {many && (
-        <div className="insight-dots" role="tablist" aria-label="Supporting statements">
-          {statements.map((x, n) => (
-            <button
-              key={x.id}
-              role="tab"
-              aria-selected={n === i}
-              aria-label={`Statement ${n + 1} of ${statements.length}`}
-              className={`insight-dot ${n === i ? 'on' : ''}`}
-              onClick={() => setI(n)}
-            >
-              {n === i && !paused && <span className="insight-dot-timer" style={{ animationDuration: `${ROTATE_MS}ms` }} />}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-export function InsightCard({ insight }: { insight: Insight }) {
-  return (
-    <article className={`insight insight-${insight.direction}`} id={`insight-${insight.id}`}>
-      <span className="insight-dir">
-        <DirectionIcon direction={insight.direction} size={16} />
-        {directionLabel[insight.direction]}
-      </span>
-      <h3 className="insight-claim">{insight.claim}</h3>
-      <StatementCarousel statements={insight.statements} />
+      <ul className="scard-groups" aria-label="Agreement by opinion group">
+        {groups.map((g) => (
+          <li key={g.label} className={`scard-group lvl-${level(g.pct)}`} title={g.title}>
+            <span>{g.label}</span>
+            <b>{g.pct}%</b>
+          </li>
+        ))}
+      </ul>
     </article>
-  );
-}
-
-/** Quick list of every insight with its type icon; each jumps to its card. */
-export function InsightSummary({ insights }: { insights: Insight[] }) {
-  const jump = (id: string) => document.getElementById(`insight-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  return (
-    <ul className="insight-summary">
-      {insights.map((i) => (
-        <li key={i.id}>
-          <button onClick={() => jump(i.id)}>
-            <DirectionIcon direction={i.direction} size={22} />
-            <span>{i.claim}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
   );
 }

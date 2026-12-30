@@ -123,7 +123,6 @@ function subpageFor(pathname: string): { name: string; back: string } | null {
   if (pathname.startsWith('/edit')) return { name: 'Edit Campaign', back: '/' };
   if (pathname === '/events/new') return { name: 'New Event', back: '/events' };
   if (/^\/events\/./.test(pathname)) return { name: 'Event', back: '/events' };
-  if (/^\/canvas\/./.test(pathname)) return { name: 'Question', back: '/canvas' };
   return null;
 }
 

@@ -1,6 +1,7 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { C, isLight } from '../data';
 import { useApp } from '../state';
+import { Icon } from './icons';
 
 /** User avatar placeholder: colored circle with a simple person glyph. */
 export function Avatar({ color = C.orange, size = 20, className = '' }: { color?: string; size?: number; className?: string }) {
@@ -136,5 +137,39 @@ export function Toast() {
     <div className={`toast ${toast ? 'show' : ''}`} role="status">
       {toast}
     </div>
+  );
+}
+
+/** A horizontal row of tiles that runs off the card's right edge, with paging arrows on hover. */
+export function ScrollStrip({ label, className = '', children }: { label: string; className?: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: true, end: false });
+  const update = () => {
+    const el = ref.current;
+    if (!el) return;
+    setEdges({ start: el.scrollLeft < 8, end: el.scrollLeft + el.clientWidth > el.scrollWidth - 8 });
+  };
+  useEffect(() => {
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+  const page = (dir: 1 | -1) => ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.8, behavior: 'smooth' });
+  return (
+    <section className={`strip-wrap ${className}`} aria-label={label}>
+      <div className="strip" ref={ref} onScroll={update}>
+        {children}
+      </div>
+      {!edges.start && (
+        <button className="strip-nav prev" onClick={() => page(-1)} aria-label="Scroll back">
+          <Icon name="arrow" size={20} />
+        </button>
+      )}
+      {!edges.end && (
+        <button className="strip-nav next" onClick={() => page(1)} aria-label="Scroll for more">
+          <Icon name="arrow" size={20} />
+        </button>
+      )}
+    </section>
   );
 }

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { campaign, identityQuestions, questions } from '../data';
 import { useApp, type Vote } from '../state';
 import { Icon } from '../components/icons';
@@ -37,6 +37,15 @@ function Check() {
 /** Landing card: what this is, a Start button, and the campaign description below the fold. */
 function Intro({ onStart }: { onStart(): void }) {
   const aboutRef = useRef<HTMLElement>(null);
+  const nav = useNavigate();
+  // Opened from a question page ("Join the Conversation"): offer the way back there instead of home.
+  const from = (useLocation().state as { from?: string } | null)?.from;
+  const goBack = (e: MouseEvent) => {
+    if ((window.history.state?.idx ?? 0) > 0) {
+      e.preventDefault();
+      nav(-1);
+    }
+  };
   return (
     <div className="flow-intro">
       {/* The fold: title, Start and the "Learn more" globe fill exactly one screen. */}
@@ -48,7 +57,11 @@ function Intro({ onStart }: { onStart(): void }) {
           and shape the future of this issue.
         </p>
         <button className="btn btn-green flow-start" onClick={onStart}>Start</button>
-        <Link to="/" className="flow-home">Go Home</Link>
+        {from ? (
+          <Link to={from} className="flow-home" onClick={goBack}>Go Back</Link>
+        ) : (
+          <Link to="/" className="flow-home">Go Home</Link>
+        )}
       </div>
       <button className="flow-arc" onClick={() => aboutRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
         <span>Learn more</span>

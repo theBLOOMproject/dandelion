@@ -51,7 +51,7 @@ export const hosts: Person[] = [
   { name: 'Organization 3', color: C.green },
 ];
 
-export type Answer = { id: number; author: string; color: string; text: string; votes: number; agreePct: number };
+export type Answer = { id: number; author: string; color: string; text: string; votes: number; agreePct: number; groups: GroupPct[] };
 export type GroupPct = { id: string; label: string; pct: number };
 export type SummaryItem = { pct: number; color: string; text: string; groups: GroupPct[] };
 export type Question = {
@@ -63,6 +63,8 @@ export type Question = {
   askedColor: string;
   participants: number;
   answers: Answer[];
+  /** Themes within the question; statement ids are limited to ones that are in `answers`. */
+  themes: { name: string; statements: number[] }[];
   summary: SummaryItem[];
   /** Report insights drawn from this question's statements. */
   insights: Insight[];
@@ -81,7 +83,7 @@ function groupPcts(s: Statement): GroupPct[] {
 
 function toAnswer(s: Statement): Answer {
   const p = participant(s.authorId);
-  return { id: s.id, author: p.name, color: p.color, text: s.text, votes: s.total.votes, agreePct: agreePct(s.total) };
+  return { id: s.id, author: p.name, color: p.color, text: s.text, votes: s.total.votes, agreePct: agreePct(s.total), groups: groupPcts(s) };
 }
 
 function toSummary(s: Statement): SummaryItem {
@@ -98,6 +100,7 @@ const host = participant(HOST_ID);
 
 export const questions: Question[] = topics.map((t) => {
   const st = topicStatements(t);
+  const shown = new Set(st.map((s) => s.id));
   return {
     id: t.id,
     theme: t.theme,
@@ -106,6 +109,7 @@ export const questions: Question[] = topics.map((t) => {
     askedColor: host.color,
     participants: Math.max(0, ...st.map((s) => s.total.votes)),
     answers: [...st].sort((a, b) => b.total.votes - a.total.votes).map(toAnswer),
+    themes: t.themes.map((th) => ({ name: th.name, statements: th.statements.filter((id) => shown.has(id)) })),
     summary: st
       .filter(voted)
       .sort((a, b) => agreePct(b.total) - agreePct(a.total))

@@ -41,3 +41,48 @@ const authors = new Map(allStatements.map((s) => [s.id, s.authorId]));
 
 /** Who wrote a supporting statement, for consistent avatars (falls back to Host). */
 export const authorOf = (s: InsightStatement): Participant => participant(authors.get(s.id) ?? 0);
+
+/**
+ * Each insight's claim rewritten to open with what participants did ("Participants agree that …").
+ * `rest` follows the direction word. Report claims are phrased loosely, so these are hand-edited;
+ * an insight missing here falls back to a mechanical rewrite of its claim.
+ */
+const phrased: Record<string, string> = {
+  'datacenters-1': 'that data center development needs thorough environmental review and reporting',
+  'datacenters-2': 'that AI companies shouldn’t get special treatment, though Optimists are less certain about the negative impacts',
+  'datacenters-3': 'on whether the benefits of data centers are well established',
+  'datacenters-4': 'on whether data center benefits outweigh the costs',
+  'governance-1': 'that communities should be involved in decisions about AI',
+  'governance-2': 'that government use of AI should be transparent and independently audited',
+  'governance-3': 'on whether AI should be publicly or privately owned',
+  'governance-4': 'that some regulation of AI is necessary',
+  'education-1': 'that schools need clear rules and transparency about AI use',
+  'education-2': 'that children need guardrails before AI is used with them',
+  'education-3': 'on how much AI erodes critical thinking and creativity',
+  'education-4': 'that parents should be able to monitor their children’s interactions with AI',
+  'mentalhealth-1': 'on whether AI erodes social connection',
+  'mentalhealth-2': 'that AI chatbots are not an acceptable substitute for therapy',
+  'workforce-1': 'that workers should know when AI is used to evaluate them',
+  'workforce-2': 'on whether companies that automate jobs should help fund retraining',
+  'workforce-3': 'that the jobs AI replaces are essential',
+  'workforce-4': 'on AI companies’ role in preparing the workforce',
+  'agency-1': 'that AI should strengthen human judgment, not replace it',
+  'agency-2': 'on whether AI is fundamentally different from past technologies',
+  'agency-3': 'on whether to adapt to AI or resist it',
+};
+
+const leads: Record<Direction, { lead: string; word: string; join: string }> = {
+  agree: { lead: 'Participants', word: 'agree', join: 'that' },
+  divided: { lead: 'Participants', word: 'disagree', join: 'on' },
+  mixed: { lead: 'Participants are', word: 'mixed', join: 'on' },
+};
+
+/** "Participants {word} {rest}", split so the direction word can be styled. */
+export function insightPhrase(i: Insight): { lead: string; word: string; rest: string } {
+  const { lead, word, join } = leads[i.direction];
+  const fallback = () => {
+    const c = i.claim.replace(/^people (dis)?agree (about|on) /i, '');
+    return `${join} ${c.charAt(0).toLowerCase()}${c.slice(1)}`;
+  };
+  return { lead, word, rest: phrased[i.id] ?? fallback() };
+}

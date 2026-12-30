@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { C, campaign, hosts, posts, ticker, type Post } from '../data';
 import { useApp } from '../state';
-import { Avatar, Hero } from '../components/ui';
-import { Icon } from '../components/icons';
+import { Avatar, Hero, ScrollStrip } from '../components/ui';
 import { insights, type Insight } from '../content/insights';
 import { DirectionIcon, directionLabel } from '../components/InsightCard';
 
@@ -122,36 +120,12 @@ function PostTile({ post }: { post: Post }) {
 
 /** Learnings and host updates as one horizontal strip that runs off the card's right edge. */
 function FeedStrip() {
-  const feed = buildFeed();
-  const ref = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ start: true, end: false });
-  const update = () => {
-    const el = ref.current;
-    if (!el) return;
-    setEdges({ start: el.scrollLeft < 8, end: el.scrollLeft + el.clientWidth > el.scrollWidth - 8 });
-  };
-  useEffect(() => {
-    update();
-  }, []);
-  const page = (dir: 1 | -1) => ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.8, behavior: 'smooth' });
   return (
-    <section className="strip-wrap" aria-label="Learnings and updates">
-      <div className="strip" ref={ref} onScroll={update}>
-        {feed.map((item, i) =>
-          item.kind === 'insight' ? <InsightTile key={i} insight={item.insight} /> : <PostTile key={i} post={item.post} />,
-        )}
-      </div>
-      {!edges.start && (
-        <button className="strip-nav prev" onClick={() => page(-1)} aria-label="Scroll back">
-          <Icon name="arrow" size={20} />
-        </button>
+    <ScrollStrip label="Learnings and updates">
+      {buildFeed().map((item, i) =>
+        item.kind === 'insight' ? <InsightTile key={i} insight={item.insight} /> : <PostTile key={i} post={item.post} />,
       )}
-      {!edges.end && (
-        <button className="strip-nav next" onClick={() => page(1)} aria-label="Scroll for more">
-          <Icon name="arrow" size={20} />
-        </button>
-      )}
-    </section>
+    </ScrollStrip>
   );
 }
 
